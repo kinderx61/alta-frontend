@@ -19,7 +19,6 @@ export default function App() {
   const [animatingItemId, setAnimatingItemId] = useState(null);
   const [user, setUser] = useState({ bonuses: 0, isFirstOrder: true, firstName: '', username: '' });
 
-  // Форма доставки с тремя службами (СДЭК, Почта, Яндекс)
   const [delivery, setDelivery] = useState({
     fullName: '',
     city: '',
@@ -53,13 +52,12 @@ export default function App() {
       tg.ready();
       tg.expand();
 
+      // Нативная кнопка "Назад" только для модальных окон (чтобы не блокировать закрытие самого приложения)
       tg.BackButton.onClick(() => {
         if (showFavoritesModal) {
           setShowFavoritesModal(false);
         } else if (selectedProduct) {
           setSelectedProduct(null);
-        } else if (activeTab !== 0) {
-          swiper?.slideTo(0);
         }
       });
 
@@ -99,16 +97,16 @@ export default function App() {
       .catch(err => console.error('Ошибка загрузки товаров:', err));
   }, []);
 
-  // Управление кнопкой BackButton в Telegram
+  // Показываем кнопку BackButton ТОЛЬКО в модальных окнах
   useEffect(() => {
     if (window.Telegram?.WebApp?.BackButton) {
-      if (selectedProduct || showFavoritesModal || activeTab !== 0) {
+      if (selectedProduct || showFavoritesModal) {
         window.Telegram.WebApp.BackButton.show();
       } else {
         window.Telegram.WebApp.BackButton.hide();
       }
     }
-  }, [selectedProduct, showFavoritesModal, activeTab]);
+  }, [selectedProduct, showFavoritesModal]);
 
   const toggleFavorite = (id, e) => {
     if (e) e.stopPropagation();
@@ -183,12 +181,13 @@ export default function App() {
   return (
     <div className="max-w-md mx-auto min-h-screen bg-white flex flex-col justify-between font-sans relative pb-20 select-none">
       
-      {/* Главный Свайпер без блокировок по бокам */}
+      {/* Главный Свайпер без блокировки ввода */}
       <Swiper
         onSwiper={setSwiper}
         touchStartPreventDefault={false}
-        simulateTouch={true}
-        allowTouchMove={true}
+        touchMoveStopPropagation={false}
+        iOSEdgeSwipeDetection={true}
+        threshold={5}
         onSlideChange={(s) => {
           triggerHaptic('light');
           setActiveTab(s.activeIndex);
@@ -196,7 +195,7 @@ export default function App() {
         className="w-full flex-1"
       >
         {/* ЭКРАН 1: КАТАЛОГ */}
-        <SwiperSlide className="p-4">
+        <SwiperSlide className="p-4 h-full overflow-y-auto">
           <div className="mb-4">
             <h1 className="text-2xl font-black tracking-tighter">ALTA®</h1>
             <p className="text-[10px] text-gray-400 font-bold tracking-widest">CONCEPT STORE</p>
@@ -234,7 +233,7 @@ export default function App() {
                     className="w-full h-full object-cover" 
                   />
                   
-                  {/* В избранное */}
+                  {/* Кнопка В избранное */}
                   <button 
                     onClick={(e) => toggleFavorite(p.id, e)}
                     className={`absolute top-3 right-3 bg-white/80 backdrop-blur-md p-2 rounded-full shadow-sm text-xs transition-transform active:scale-75 ${
@@ -244,7 +243,7 @@ export default function App() {
                     {favorites.includes(p.id) ? '❤️' : '🤍'}
                   </button>
 
-                  {/* В корзину */}
+                  {/* Кнопка В корзину */}
                   <button 
                     onClick={(e) => addToCart(p, 'M', e)}
                     className={`absolute bottom-3 right-3 bg-black text-white w-9 h-9 rounded-full flex items-center justify-center text-lg font-bold shadow-md transition-transform active:scale-75 ${
@@ -262,7 +261,7 @@ export default function App() {
         </SwiperSlide>
 
         {/* ЭКРАН 2: КОРЗИНА */}
-        <SwiperSlide className="p-4 overflow-y-auto">
+        <SwiperSlide className="p-4 h-full overflow-y-auto">
           <div className="flex justify-between items-center mb-6">
             <h1 className="text-2xl font-black italic tracking-wider uppercase">Корзина</h1>
             {cart.length > 0 && (
@@ -294,7 +293,7 @@ export default function App() {
 
           {cart.length > 0 && (
             <>
-              {/* Форма доставки с Яндекс Доставкой */}
+              {/* Форма доставки */}
               <div className="space-y-3 mb-6">
                 <p className="text-[10px] font-bold tracking-widest text-gray-400 uppercase">Способ и данные доставки</p>
                 
@@ -398,7 +397,7 @@ export default function App() {
         </SwiperSlide>
 
         {/* ЭКРАН 3: ПРОФИЛЬ */}
-        <SwiperSlide className="p-4 overflow-y-auto">
+        <SwiperSlide className="p-4 h-full overflow-y-auto">
           <div className="flex items-center gap-4 mb-6">
             <div className="w-16 h-16 rounded-full bg-black text-white flex items-center justify-center font-black text-2xl uppercase">
               {user.firstName ? user.firstName[0] : 'U'}
