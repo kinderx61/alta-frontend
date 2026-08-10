@@ -4,14 +4,19 @@ import 'swiper/css';
 
 const API_URL = 'https://alta-backend.onrender.com';
 
+const CATEGORIES = ['Все', 'Худи', 'Футболки', 'Штаны', 'Аксессуары'];
+
 export default function App() {
   const [swiper, setSwiper] = useState(null);
   const [activeTab, setActiveTab] = useState(0);
   const [products, setProducts] = useState([]);
+  const [selectedCategory, setSelectedCategory] = useState('Все');
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [selectedSize, setSelectedSize] = useState('M');
   const [favorites, setFavorites] = useState([]);
+  const [showFavoritesModal, setShowFavoritesModal] = useState(false);
   const [cart, setCart] = useState([]);
+  const [animatingItemId, setAnimatingItemId] = useState(null);
   const [user, setUser] = useState({ bonuses: 0, isFirstOrder: true, firstName: '', username: '' });
 
   const [delivery, setDelivery] = useState({
@@ -25,10 +30,18 @@ export default function App() {
 
   const [useBonuses, setUseBonuses] = useState(0);
 
-  // Вспомогательная функция для виброотклика Telegram
-  const triggerHaptic = (style = 'light') => {
+  // Виброотклик Telegram Mini App
+  const triggerHaptic = (type = 'light') => {
     if (window.Telegram?.WebApp?.HapticFeedback) {
-      window.Telegram.WebApp.HapticFeedback.impactOccurred(style);
+      if (type === 'success') {
+        window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
+      } else if (type === 'medium') {
+        window.Telegram.WebApp.HapticFeedback.impactOccurred('medium');
+      } else if (type === 'heavy') {
+        window.Telegram.WebApp.HapticFeedback.impactOccurred('heavy');
+      } else {
+        window.Telegram.WebApp.HapticFeedback.impactOccurred('light');
+      }
     }
   };
 
@@ -39,9 +52,10 @@ export default function App() {
       tg.ready();
       tg.expand();
 
-      // Управление системной кнопкой "Назад"
       tg.BackButton.onClick(() => {
-        if (selectedProduct) {
+        if (showFavoritesModal) {
+          setShowFavoritesModal(false);
+        } else if (selectedProduct) {
           setSelectedProduct(null);
         } else if (activeTab !== 0) {
           swiper?.slideTo(0);
@@ -77,35 +91,49 @@ export default function App() {
     fetch(`${API_URL}/api/products`)
       .then(res => res.json())
       .then(data => setProducts(data))
-      .catch(err => console.error('Ошибка товаров:', err));
+      .catch(err => console.error('Ошибка загрузки товаров:', err));
   }, []);
 
-  // Управление видимостью кнопки BackButton
+  // Управление кнопкой BackButton в Telegram
   useEffect(() => {
     if (window.Telegram?.WebApp?.BackButton) {
-      if (selectedProduct || activeTab !== 0) {
+      if (selectedProduct || showFavoritesModal || activeTab !== 0) {
         window.Telegram.WebApp.BackButton.show();
       } else {
         window.Telegram.WebApp.BackButton.hide();
       }
     }
-  }, [selectedProduct, activeTab]);
+  }, [selectedProduct, showFavoritesModal, activeTab]);
 
-  const toggleFavorite = (id) => {
+  const toggleFavorite = (id, e) => {
+    if (e) e.stopPropagation();
     triggerHaptic('medium');
+    setAnimatingItemId(`fav-${id}`);
+    setTimeout(() => setAnimatingItemId(null), 300);
+
     setFavorites(prev => prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]);
   };
 
-  const addToCart = (product, size) => {
+  const addToCart = (product, size = 'M', e) => {
+    if (e) e.stopPropagation();
     triggerHaptic('success');
+    setAnimatingItemId(`cart-${product.id}`);
+    setTimeout(() => setAnimatingItemId(null), 400);
+
     setCart(prev => [...prev, { ...product, selectedSize: size }]);
-    setSelectedProduct(null);
+    if (selectedProduct) setSelectedProduct(null);
   };
 
   const removeFromCart = (index) => {
-    triggerHaptic('warning');
+    triggerHaptic('heavy');
     setCart(prev => prev.filter((_, i) => i !== index));
   };
+
+  const filteredProducts = selectedCategory === 'Все' 
+    ? products 
+    : products.filter(p => p.category?.toLowerCase() === selectedCategory.toLowerCase());
+
+  const favoriteProducts = products.filter(p => favorites.includes(p.id));
 
   const cartTotal = cart.reduce((sum, item) => sum + Number(item.price), 0);
   const finalTotal = Math.max(0, cartTotal - useBonuses);
@@ -114,7 +142,7 @@ export default function App() {
     triggerHaptic('heavy');
     if (cart.length === 0) return alert('Корзина пуста');
     if (!delivery.fullName || !delivery.city || !delivery.phone) {
-      return alert('Пожалуйста, заполните ФИО, город и телефон!');
+      return alert('Пожалуйста, заполните основные поля доставки!');
     }
 
     const tgUser = window.Telegram?.WebApp?.initDataUnsafe?.user;
@@ -136,7 +164,7 @@ export default function App() {
 
       const data = await res.json();
       if (data.success) {
-        alert(`Заказ №${data.orderId} успешно создан! Отправьте чек в чат с ботом.`);
+        alert(`Заказ №${data.orderId} успешно создан! Отправьте чек в бот для подтверждения.`);
         setCart([]);
         setUseBonuses(0);
         swiper?.slideTo(0);
@@ -149,41 +177,77 @@ export default function App() {
   return (
     <div className="max-w-md mx-auto min-h-screen bg-white flex flex-col justify-between font-sans relative pb-16 select-none">
       
-      {/* Главный слайдер */}
+      {/* Главный Свайпер */}
       <Swiper
         onSwiper={setSwiper}
         onSlideChange={(s) => {
-          triggerHaptic('selection');
+          triggerHaptic('light');
           setActiveTab(s.activeIndex);
         }}
         className="w-full flex-1"
       >
         {/* ЭКРАН 1: КАТАЛОГ */}
         <SwiperSlide className="p-4">
-          <div className="flex justify-between items-center mb-6">
+          <div className="flex justify-between items-center mb-4">
             <div>
               <h1 className="text-2xl font-black tracking-tighter">ALTA®</h1>
               <p className="text-[10px] text-gray-400 font-bold tracking-widest">CONCEPT STORE</p>
             </div>
             <span className="bg-black text-white px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider">
-              {products.length} Товаров
+              {filteredProducts.length} Товаров
             </span>
           </div>
 
+          {/* Категории (Чипсы с горизонтальной прокруткой) */}
+          <div className="flex gap-2 overflow-x-auto pb-3 mb-4 no-scrollbar">
+            {CATEGORIES.map(cat => (
+              <button
+                key={cat}
+                onClick={() => { triggerHaptic('light'); setSelectedCategory(cat); }}
+                className={`px-4 py-2 rounded-2xl text-xs font-extrabold whitespace-nowrap transition-all duration-200 ${
+                  selectedCategory === cat 
+                    ? 'bg-black text-white shadow-md scale-105' 
+                    : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+
+          {/* Сетка товаров */}
           <div className="grid grid-cols-2 gap-4">
-            {products.map((p) => (
-              <div key={p.id} className="relative group" onClick={() => setSelectedProduct(p)}>
+            {filteredProducts.map((p) => (
+              <div 
+                key={p.id} 
+                className="relative group cursor-pointer"
+                onClick={() => { triggerHaptic('light'); setSelectedProduct(p); }}
+              >
                 <div className="bg-gray-100 rounded-3xl h-48 mb-2 relative overflow-hidden flex items-center justify-center">
                   <img 
                     src={p.image_url || 'https://via.placeholder.com/300'} 
                     alt={p.name} 
                     className="w-full h-full object-cover" 
                   />
+                  
+                  {/* Кнопка В избранное с анимацией */}
                   <button 
-                    onClick={(e) => { e.stopPropagation(); toggleFavorite(p.id); }}
-                    className="absolute top-3 right-3 bg-white/80 backdrop-blur-md p-2 rounded-full shadow-sm text-xs"
+                    onClick={(e) => toggleFavorite(p.id, e)}
+                    className={`absolute top-3 right-3 bg-white/80 backdrop-blur-md p-2 rounded-full shadow-sm text-xs transition-transform active:scale-75 ${
+                      animatingItemId === `fav-${p.id}` ? 'scale-125' : 'scale-100'
+                    }`}
                   >
                     {favorites.includes(p.id) ? '❤️' : '🤍'}
+                  </button>
+
+                  {/* Кнопка Быстрое добавление в корзину (+) */}
+                  <button 
+                    onClick={(e) => addToCart(p, 'M', e)}
+                    className={`absolute bottom-3 right-3 bg-black text-white w-9 h-9 rounded-full flex items-center justify-center text-lg font-bold shadow-md transition-transform active:scale-75 ${
+                      animatingItemId === `cart-${p.id}` ? 'scale-125 bg-green-500' : 'scale-100'
+                    }`}
+                  >
+                    +
                   </button>
                 </div>
                 <h3 className="font-extrabold text-xs tracking-wide uppercase truncate">{p.name}</h3>
@@ -191,6 +255,15 @@ export default function App() {
               </div>
             ))}
           </div>
+
+          {/* Плавающая кнопка избранного со счетчиком */}
+          <button 
+            onClick={() => { triggerHaptic('medium'); setShowFavoritesModal(true); }}
+            className="fixed bottom-20 right-4 bg-black text-white rounded-full px-4 py-3 shadow-2xl flex items-center justify-center gap-2 z-30 active:scale-90 transition-transform"
+          >
+            <span className="text-sm">❤️</span>
+            <span className="text-xs font-black">{favorites.length}</span>
+          </button>
         </SwiperSlide>
 
         {/* ЭКРАН 2: КОРЗИНА */}
@@ -231,10 +304,10 @@ export default function App() {
                 <p className="text-[10px] font-bold tracking-widest text-gray-400 uppercase">Способ и данные доставки</p>
                 
                 <div className="flex gap-2">
-                  {['СДЭК', 'ПОЧТА РОССИИ', 'Яндекс Доставка'].map(srv => (
+                  {['СДЭК', 'ПОЧТА РОССИИ'].map(srv => (
                     <button 
                       key={srv}
-                      onClick={() => { triggerHaptic('selection'); setDelivery({...delivery, service: srv}); }}
+                      onClick={() => { triggerHaptic('light'); setDelivery({...delivery, service: srv}); }}
                       className={`flex-1 py-3 rounded-2xl text-xs font-bold uppercase transition-all ${
                         delivery.service === srv ? 'bg-black text-white' : 'bg-gray-100 text-gray-400'
                       }`}
@@ -246,39 +319,39 @@ export default function App() {
 
                 <input 
                   placeholder="ФИО получателя" 
-                  className="w-full bg-gray-50 p-3.5 rounded-2xl text-xs font-semibold outline-none border border-transparent focus:border-black" 
+                  className="w-full bg-gray-50 p-3.5 rounded-2xl text-xs font-semibold outline-none" 
                   value={delivery.fullName} 
                   onChange={e => setDelivery({...delivery, fullName: e.target.value})} 
                 />
                 <div className="flex gap-2">
                   <input 
                     placeholder="Город" 
-                    className="w-2/3 bg-gray-50 p-3.5 rounded-2xl text-xs font-semibold outline-none border border-transparent focus:border-black" 
+                    className="w-2/3 bg-gray-50 p-3.5 rounded-2xl text-xs font-semibold outline-none" 
                     value={delivery.city} 
                     onChange={e => setDelivery({...delivery, city: e.target.value})} 
                   />
                   <input 
                     placeholder="Индекс" 
-                    className="w-1/3 bg-gray-50 p-3.5 rounded-2xl text-xs font-semibold outline-none border border-transparent focus:border-black" 
+                    className="w-1/3 bg-gray-50 p-3.5 rounded-2xl text-xs font-semibold outline-none" 
                     value={delivery.postalCode} 
                     onChange={e => setDelivery({...delivery, postalCode: e.target.value})} 
                   />
                 </div>
                 <input 
                   placeholder="Адрес ПВЗ или улицу, дом" 
-                  className="w-full bg-gray-50 p-3.5 rounded-2xl text-xs font-semibold outline-none border border-transparent focus:border-black" 
+                  className="w-full bg-gray-50 p-3.5 rounded-2xl text-xs font-semibold outline-none" 
                   value={delivery.address} 
                   onChange={e => setDelivery({...delivery, address: e.target.value})} 
                 />
                 <input 
                   placeholder="Номер телефона" 
-                  className="w-full bg-gray-50 p-3.5 rounded-2xl text-xs font-semibold outline-none border border-transparent focus:border-black" 
+                  className="w-full bg-gray-50 p-3.5 rounded-2xl text-xs font-semibold outline-none" 
                   value={delivery.phone} 
                   onChange={e => setDelivery({...delivery, phone: e.target.value})} 
                 />
               </div>
 
-              {/* Бонусы */}
+              {/* Слайдер бонусов */}
               <div className="bg-gray-50 p-4 rounded-3xl mb-6">
                 <div className="flex justify-between items-center mb-2">
                   <div>
@@ -292,7 +365,7 @@ export default function App() {
                   min="0" 
                   max={Math.min(user.bonuses, cartTotal)} 
                   value={useBonuses} 
-                  onChange={(e) => { triggerHaptic('selection'); setUseBonuses(Number(e.target.value)); }} 
+                  onChange={(e) => { triggerHaptic('light'); setUseBonuses(Number(e.target.value)); }} 
                   className="w-full accent-black"
                 />
               </div>
@@ -350,6 +423,46 @@ export default function App() {
         </SwiperSlide>
       </Swiper>
 
+      {/* Модальное окно "Избранное" */}
+      {showFavoritesModal && (
+        <div className="fixed inset-0 bg-white z-50 p-4 overflow-y-auto">
+          <div className="flex justify-between items-center mb-6">
+            <h2 className="text-xl font-black uppercase">Избранное ({favoriteProducts.length})</h2>
+            <button 
+              onClick={() => setShowFavoritesModal(false)}
+              className="bg-gray-100 text-black w-9 h-9 rounded-full font-bold"
+            >
+              ✕
+            </button>
+          </div>
+
+          {favoriteProducts.length === 0 ? (
+            <div className="text-center py-16 text-gray-400">
+              <p className="text-4xl mb-2">🤍</p>
+              <p className="text-xs font-bold uppercase">Список избранного пуст</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-4">
+              {favoriteProducts.map(p => (
+                <div key={p.id} className="relative">
+                  <div className="bg-gray-100 rounded-3xl h-44 mb-2 relative overflow-hidden">
+                    <img src={p.image_url} alt={p.name} className="w-full h-full object-cover" />
+                    <button 
+                      onClick={(e) => toggleFavorite(p.id, e)}
+                      className="absolute top-3 right-3 bg-white p-2 rounded-full text-xs shadow-sm"
+                    >
+                      ❤️
+                    </button>
+                  </div>
+                  <h3 className="font-extrabold text-xs uppercase truncate">{p.name}</h3>
+                  <p className="text-xs text-gray-500 font-semibold">{p.price} ₽</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Модальное окно просмотра товара */}
       {selectedProduct && (
         <div className="fixed inset-0 bg-white z-50 p-4 flex flex-col justify-between overflow-y-auto">
@@ -371,9 +484,9 @@ export default function App() {
               {['S', 'M', 'L', 'XL'].map(sz => (
                 <button 
                   key={sz}
-                  onClick={() => { triggerHaptic('selection'); setSelectedSize(sz); }}
-                  className={`flex-1 py-3 rounded-2xl font-extrabold text-xs ${
-                    selectedSize === sz ? 'bg-black text-white' : 'bg-gray-100 text-black'
+                  onClick={() => { triggerHaptic('light'); setSelectedSize(sz); }}
+                  className={`flex-1 py-3 rounded-2xl font-extrabold text-xs transition-all ${
+                    selectedSize === sz ? 'bg-black text-white shadow-sm' : 'bg-gray-100 text-black'
                   }`}
                 >
                   {sz}
@@ -391,13 +504,26 @@ export default function App() {
         </div>
       )}
 
-      {/* Нижнее меню */}
-      <div className="fixed bottom-0 left-0 right-0 bg-white/80 backdrop-blur-md border-t border-gray-100 flex justify-around py-3 text-[10px] font-black uppercase tracking-widest max-w-md mx-auto z-40">
-        <button onClick={() => swiper?.slideTo(0)} className={activeTab === 0 ? 'text-black' : 'text-gray-300'}>Магазин</button>
-        <button onClick={() => swiper?.slideTo(1)} className={activeTab === 1 ? 'text-black' : 'text-gray-300'}>
-          Корзина {cart.length > 0 && `(${cart.length})`}
+      {/* Нижнее навигационное меню с исправленной подсветкой активного экрана */}
+      <div className="fixed bottom-0 left-0 right-0 bg-white/90 backdrop-blur-md border-t border-gray-100 flex justify-around py-3 text.10px font-black uppercase tracking-widest max-w-md mx-auto z-40">
+        <button 
+          onClick={() => { triggerHaptic('light'); swiper?.slideTo(0); }} 
+          className={`transition-colors ${activeTab === 0 ? 'text-black font-extrabold scale-105' : 'text-gray-300'}`}
+        >
+          Магазин
         </button>
-        <button onClick={() => swiper?.slideTo(2)} className={activeTab === 2 ? 'text-black' : 'text-gray-300'}>Профиль</button>
+        <button 
+          onClick={() => { triggerHaptic('light'); swiper?.slideTo(1); }} 
+          className={`transition-colors relative ${activeTab === 1 ? 'text-black font-extrabold scale-105' : 'text-gray-300'}`}
+        >
+          Корзина {cart.length > 0 && <span className="ml-1 bg-black text-white text-[9px] px-1.5 py-0.5 rounded-full">{cart.length}</span>}
+        </button>
+        <button 
+          onClick={() => { triggerHaptic('light'); swiper?.slideTo(2); }} 
+          className={`transition-colors ${activeTab === 2 ? 'text-black font-extrabold scale-105' : 'text-gray-300'}`}
+        >
+          Профиль
+        </button>
       </div>
 
     </div>
