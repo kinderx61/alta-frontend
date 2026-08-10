@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import 'swiper/css';
 
@@ -30,7 +30,10 @@ export default function App() {
 
   const [useBonuses, setUseBonuses] = useState(0);
 
-  // Виброотклик Telegram Mini App
+  // Для обработки свайпов по всему экрану
+  const touchStartX = useRef(0);
+  const touchEndX = useRef(0);
+
   const triggerHaptic = (type = 'light') => {
     if (window.Telegram?.WebApp?.HapticFeedback) {
       if (type === 'success') {
@@ -46,13 +49,11 @@ export default function App() {
   };
 
   useEffect(() => {
-    // 1. Инициализация Telegram WebApp
     if (window.Telegram?.WebApp) {
       const tg = window.Telegram.WebApp;
       tg.ready();
       tg.expand();
 
-      // Нативная кнопка "Назад" только для модальных окон (чтобы не блокировать закрытие самого приложения)
       tg.BackButton.onClick(() => {
         if (showFavoritesModal) {
           setShowFavoritesModal(false);
@@ -90,14 +91,12 @@ export default function App() {
       }
     }
 
-    // 2. Загрузка товаров
     fetch(`${API_URL}/api/products`)
       .then(res => res.json())
       .then(data => setProducts(data))
       .catch(err => console.error('Ошибка загрузки товаров:', err));
   }, []);
 
-  // Показываем кнопку BackButton ТОЛЬКО в модальных окнах
   useEffect(() => {
     if (window.Telegram?.WebApp?.BackButton) {
       if (selectedProduct || showFavoritesModal) {
@@ -107,6 +106,25 @@ export default function App() {
       }
     }
   }, [selectedProduct, showFavoritesModal]);
+
+  // Глобальный распознаватель свайпов
+  const handleTouchStart = (e) => {
+    touchStartX.current = e.targetTouches[0].clientX;
+  };
+
+  const handleTouchEnd = (e) => {
+    touchEndX.current = e.changedTouches[0].clientX;
+    const diff = touchStartX.current - touchEndX.current;
+
+    // Если свайпнули влево больше чем на 50px
+    if (diff > 50 && activeTab < 2) {
+      swiper?.slideTo(activeTab + 1);
+    }
+    // Если свайпнули вправо больше чем на 50px
+    if (diff < -50 && activeTab > 0) {
+      swiper?.slideTo(activeTab - 1);
+    }
+  };
 
   const toggleFavorite = (id, e) => {
     if (e) e.stopPropagation();
@@ -179,15 +197,15 @@ export default function App() {
   };
 
   return (
-    <div className="max-w-md mx-auto min-h-screen bg-white flex flex-col justify-between font-sans relative pb-20 select-none">
+    <div 
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+      className="max-w-md mx-auto min-h-screen bg-white flex flex-col justify-between font-sans relative pb-20 select-none touch-pan-y"
+    >
       
-      {/* Главный Свайпер без блокировки ввода */}
       <Swiper
         onSwiper={setSwiper}
-        touchStartPreventDefault={false}
-        touchMoveStopPropagation={false}
-        iOSEdgeSwipeDetection={true}
-        threshold={5}
+        allowTouchMove={true}
         onSlideChange={(s) => {
           triggerHaptic('light');
           setActiveTab(s.activeIndex);
@@ -201,7 +219,6 @@ export default function App() {
             <p className="text-[10px] text-gray-400 font-bold tracking-widest">CONCEPT STORE</p>
           </div>
 
-          {/* Категории */}
           <div className="flex gap-2 overflow-x-auto pb-3 mb-4 no-scrollbar">
             {CATEGORIES.map(cat => (
               <button
@@ -218,7 +235,6 @@ export default function App() {
             ))}
           </div>
 
-          {/* Сетка товаров */}
           <div className="grid grid-cols-2 gap-4 pb-12">
             {filteredProducts.map((p) => (
               <div 
@@ -233,7 +249,6 @@ export default function App() {
                     className="w-full h-full object-cover" 
                   />
                   
-                  {/* Кнопка В избранное */}
                   <button 
                     onClick={(e) => toggleFavorite(p.id, e)}
                     className={`absolute top-3 right-3 bg-white/80 backdrop-blur-md p-2 rounded-full shadow-sm text-xs transition-transform active:scale-75 ${
@@ -243,7 +258,6 @@ export default function App() {
                     {favorites.includes(p.id) ? '❤️' : '🤍'}
                   </button>
 
-                  {/* Кнопка В корзину */}
                   <button 
                     onClick={(e) => addToCart(p, 'M', e)}
                     className={`absolute bottom-3 right-3 bg-black text-white w-9 h-9 rounded-full flex items-center justify-center text-lg font-bold shadow-md transition-transform active:scale-75 ${
@@ -293,7 +307,6 @@ export default function App() {
 
           {cart.length > 0 && (
             <>
-              {/* Форма доставки */}
               <div className="space-y-3 mb-6">
                 <p className="text-[10px] font-bold tracking-widest text-gray-400 uppercase">Способ и данные доставки</p>
                 
@@ -355,7 +368,6 @@ export default function App() {
                 />
               </div>
 
-              {/* Слайдер бонусов */}
               <div className="bg-gray-50 p-4 rounded-3xl mb-6">
                 <div className="flex justify-between items-center mb-2">
                   <div>
@@ -374,7 +386,6 @@ export default function App() {
                 />
               </div>
 
-              {/* Чек */}
               <div className="bg-black text-white p-6 rounded-3xl space-y-4">
                 <div className="flex justify-between text-xs text-gray-400 font-bold uppercase">
                   <span>Сумма</span>
@@ -427,7 +438,7 @@ export default function App() {
         </SwiperSlide>
       </Swiper>
 
-      {/* Фиксированная кнопка Избранного */}
+      {/* Кнопка Избранного */}
       {activeTab === 0 && (
         <button 
           onClick={() => { triggerHaptic('medium'); setShowFavoritesModal(true); }}
@@ -438,7 +449,7 @@ export default function App() {
         </button>
       )}
 
-      {/* Модальное окно "Избранное" */}
+      {/* Окно "Избранное" */}
       {showFavoritesModal && (
         <div className="fixed inset-0 bg-white z-50 p-4 overflow-y-auto">
           <div className="flex justify-between items-center mb-6">
@@ -478,7 +489,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Модальное окно просмотра товара */}
+      {/* Окно карточки товара */}
       {selectedProduct && (
         <div className="fixed inset-0 bg-white z-50 p-4 flex flex-col justify-between overflow-y-auto">
           <div>
@@ -519,7 +530,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Нижнее навигационное меню */}
+      {/* Нижнее меню */}
       <div className="fixed bottom-0 left-0 right-0 bg-white/90 backdrop-blur-md border-t border-gray-100 flex justify-around py-3 text-[10px] font-black uppercase tracking-widest max-w-md mx-auto z-40">
         <button 
           onClick={() => { triggerHaptic('light'); swiper?.slideTo(0); }} 
