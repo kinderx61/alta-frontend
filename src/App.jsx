@@ -30,9 +30,11 @@ export default function App() {
 
   const [useBonuses, setUseBonuses] = useState(0);
 
-  // Для обработки свайпов по всему экрану
+  // Кастомный обработчик свайпов с контролем чувствительности
   const touchStartX = useRef(0);
+  const touchStartY = useRef(0);
   const touchEndX = useRef(0);
+  const touchEndY = useRef(0);
 
   const triggerHaptic = (type = 'light') => {
     if (window.Telegram?.WebApp?.HapticFeedback) {
@@ -107,22 +109,25 @@ export default function App() {
     }
   }, [selectedProduct, showFavoritesModal]);
 
-  // Глобальный распознаватель свайпов
   const handleTouchStart = (e) => {
     touchStartX.current = e.targetTouches[0].clientX;
+    touchStartY.current = e.targetTouches[0].clientY;
   };
 
   const handleTouchEnd = (e) => {
     touchEndX.current = e.changedTouches[0].clientX;
-    const diff = touchStartX.current - touchEndX.current;
+    touchEndY.current = e.changedTouches[0].clientY;
 
-    // Если свайпнули влево больше чем на 50px
-    if (diff > 50 && activeTab < 2) {
-      swiper?.slideTo(activeTab + 1);
-    }
-    // Если свайпнули вправо больше чем на 50px
-    if (diff < -50 && activeTab > 0) {
-      swiper?.slideTo(activeTab - 1);
+    const diffX = touchStartX.current - touchEndX.current;
+    const diffY = touchStartY.current - touchEndY.current;
+
+    // Срабатывание только при горизонтальном движении
+    if (Math.abs(diffX) > Math.abs(diffY)) {
+      if (diffX > 70 && activeTab < 2) {
+        swiper?.slideTo(activeTab + 1);
+      } else if (diffX < -70 && activeTab > 0) {
+        swiper?.slideTo(activeTab - 1);
+      }
     }
   };
 
@@ -205,7 +210,7 @@ export default function App() {
       
       <Swiper
         onSwiper={setSwiper}
-        allowTouchMove={true}
+        allowTouchMove={false}
         onSlideChange={(s) => {
           triggerHaptic('light');
           setActiveTab(s.activeIndex);
