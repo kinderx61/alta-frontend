@@ -19,7 +19,7 @@ export default function App() {
   const [animatingItemId, setAnimatingItemId] = useState(null);
   const [user, setUser] = useState({ bonuses: 0, isFirstOrder: true, firstName: '', username: '' });
 
-  // Форма доставки (ФИО строго пустое)
+  // Форма доставки с тремя службами (СДЭК, Почта, Яндекс)
   const [delivery, setDelivery] = useState({
     fullName: '',
     city: '',
@@ -183,9 +183,12 @@ export default function App() {
   return (
     <div className="max-w-md mx-auto min-h-screen bg-white flex flex-col justify-between font-sans relative pb-20 select-none">
       
-      {/* Главный Свайпер */}
+      {/* Главный Свайпер без блокировок по бокам */}
       <Swiper
         onSwiper={setSwiper}
+        touchStartPreventDefault={false}
+        simulateTouch={true}
+        allowTouchMove={true}
         onSlideChange={(s) => {
           triggerHaptic('light');
           setActiveTab(s.activeIndex);
@@ -231,7 +234,7 @@ export default function App() {
                     className="w-full h-full object-cover" 
                   />
                   
-                  {/* Кнопка В избранное */}
+                  {/* В избранное */}
                   <button 
                     onClick={(e) => toggleFavorite(p.id, e)}
                     className={`absolute top-3 right-3 bg-white/80 backdrop-blur-md p-2 rounded-full shadow-sm text-xs transition-transform active:scale-75 ${
@@ -241,7 +244,7 @@ export default function App() {
                     {favorites.includes(p.id) ? '❤️' : '🤍'}
                   </button>
 
-                  {/* Кнопка Быстрое добавление в корзину */}
+                  {/* В корзину */}
                   <button 
                     onClick={(e) => addToCart(p, 'M', e)}
                     className={`absolute bottom-3 right-3 bg-black text-white w-9 h-9 rounded-full flex items-center justify-center text-lg font-bold shadow-md transition-transform active:scale-75 ${
@@ -259,7 +262,7 @@ export default function App() {
         </SwiperSlide>
 
         {/* ЭКРАН 2: КОРЗИНА */}
-        <SwiperSlide className="p-4">
+        <SwiperSlide className="p-4 overflow-y-auto">
           <div className="flex justify-between items-center mb-6">
             <h1 className="text-2xl font-black italic tracking-wider uppercase">Корзина</h1>
             {cart.length > 0 && (
@@ -291,16 +294,16 @@ export default function App() {
 
           {cart.length > 0 && (
             <>
-              {/* Форма доставки */}
+              {/* Форма доставки с Яндекс Доставкой */}
               <div className="space-y-3 mb-6">
                 <p className="text-[10px] font-bold tracking-widest text-gray-400 uppercase">Способ и данные доставки</p>
                 
-                <div className="flex gap-2">
-                  {['СДЭК', 'ПОЧТА РОССИИ'].map(srv => (
+                <div className="grid grid-cols-3 gap-2">
+                  {['СДЭК', 'ПОЧТА РОССИИ', 'ЯНДЕКС'].map(srv => (
                     <button 
                       key={srv}
                       onClick={() => { triggerHaptic('light'); setDelivery({...delivery, service: srv}); }}
-                      className={`flex-1 py-3 rounded-2xl text-xs font-bold uppercase transition-all ${
+                      className={`py-3 rounded-2xl text-[10px] font-bold uppercase transition-all ${
                         delivery.service === srv ? 'bg-black text-white' : 'bg-gray-100 text-gray-400'
                       }`}
                     >
@@ -309,7 +312,6 @@ export default function App() {
                   ))}
                 </div>
 
-                {/* Поле Заблокированного Telegram Username */}
                 <div>
                   <p className="text-[9px] font-bold text-gray-400 uppercase mb-1 ml-1">Telegram аккаунт заказчика</p>
                   <input 
@@ -396,7 +398,7 @@ export default function App() {
         </SwiperSlide>
 
         {/* ЭКРАН 3: ПРОФИЛЬ */}
-        <SwiperSlide className="p-4">
+        <SwiperSlide className="p-4 overflow-y-auto">
           <div className="flex items-center gap-4 mb-6">
             <div className="w-16 h-16 rounded-full bg-black text-white flex items-center justify-center font-black text-2xl uppercase">
               {user.firstName ? user.firstName[0] : 'U'}
@@ -426,7 +428,7 @@ export default function App() {
         </SwiperSlide>
       </Swiper>
 
-      {/* Фиксированная кнопка Избранного аккуратно в правом нижнем углу над меню */}
+      {/* Фиксированная кнопка Избранного */}
       {activeTab === 0 && (
         <button 
           onClick={() => { triggerHaptic('medium'); setShowFavoritesModal(true); }}
