@@ -19,6 +19,7 @@ export default function App() {
   const [animatingItemId, setAnimatingItemId] = useState(null);
   const [user, setUser] = useState({ bonuses: 0, isFirstOrder: true, firstName: '', username: '' });
 
+  // Форма доставки (ФИО строго пустое)
   const [delivery, setDelivery] = useState({
     fullName: '',
     city: '',
@@ -64,6 +65,12 @@ export default function App() {
 
       const tgUser = tg.initDataUnsafe?.user;
       if (tgUser) {
+        setUser(prev => ({
+          ...prev,
+          username: tgUser.username ? `@${tgUser.username}` : `id_${tgUser.id}`,
+          firstName: tgUser.first_name || ''
+        }));
+
         fetch(`${API_URL}/api/user/init`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -75,13 +82,11 @@ export default function App() {
         })
           .then(res => res.json())
           .then(dbUser => {
-            setUser({
+            setUser(prev => ({
+              ...prev,
               bonuses: dbUser.bonuses || 0,
-              isFirstOrder: dbUser.is_first_order,
-              firstName: dbUser.first_name,
-              username: dbUser.username
-            });
-            setDelivery(prev => ({ ...prev, fullName: dbUser.first_name || '' }));
+              isFirstOrder: dbUser.is_first_order
+            }));
           })
           .catch(err => console.error('Ошибка юзера:', err));
       }
@@ -142,7 +147,7 @@ export default function App() {
     triggerHaptic('heavy');
     if (cart.length === 0) return alert('Корзина пуста');
     if (!delivery.fullName || !delivery.city || !delivery.phone) {
-      return alert('Пожалуйста, заполните основные поля доставки!');
+      return alert('Пожалуйста, заполните ФИО, город и телефон получателя!');
     }
 
     const tgUser = window.Telegram?.WebApp?.initDataUnsafe?.user;
@@ -154,6 +159,7 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           userId,
+          telegramUsername: user.username,
           ...delivery,
           deliveryType: delivery.service,
           totalAmount: finalTotal,
@@ -175,7 +181,7 @@ export default function App() {
   };
 
   return (
-    <div className="max-w-md mx-auto min-h-screen bg-white flex flex-col justify-between font-sans relative pb-16 select-none">
+    <div className="max-w-md mx-auto min-h-screen bg-white flex flex-col justify-between font-sans relative pb-20 select-none">
       
       {/* Главный Свайпер */}
       <Swiper
@@ -188,17 +194,12 @@ export default function App() {
       >
         {/* ЭКРАН 1: КАТАЛОГ */}
         <SwiperSlide className="p-4">
-          <div className="flex justify-between items-center mb-4">
-            <div>
-              <h1 className="text-2xl font-black tracking-tighter">ALTA®</h1>
-              <p className="text-[10px] text-gray-400 font-bold tracking-widest">CONCEPT STORE</p>
-            </div>
-            <span className="bg-black text-white px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider">
-              {filteredProducts.length} Товаров
-            </span>
+          <div className="mb-4">
+            <h1 className="text-2xl font-black tracking-tighter">ALTA®</h1>
+            <p className="text-[10px] text-gray-400 font-bold tracking-widest">CONCEPT STORE</p>
           </div>
 
-          {/* Категории (Чипсы с горизонтальной прокруткой) */}
+          {/* Категории */}
           <div className="flex gap-2 overflow-x-auto pb-3 mb-4 no-scrollbar">
             {CATEGORIES.map(cat => (
               <button
@@ -216,7 +217,7 @@ export default function App() {
           </div>
 
           {/* Сетка товаров */}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-4 pb-12">
             {filteredProducts.map((p) => (
               <div 
                 key={p.id} 
@@ -230,7 +231,7 @@ export default function App() {
                     className="w-full h-full object-cover" 
                   />
                   
-                  {/* Кнопка В избранное с анимацией */}
+                  {/* Кнопка В избранное */}
                   <button 
                     onClick={(e) => toggleFavorite(p.id, e)}
                     className={`absolute top-3 right-3 bg-white/80 backdrop-blur-md p-2 rounded-full shadow-sm text-xs transition-transform active:scale-75 ${
@@ -240,7 +241,7 @@ export default function App() {
                     {favorites.includes(p.id) ? '❤️' : '🤍'}
                   </button>
 
-                  {/* Кнопка Быстрое добавление в корзину (+) */}
+                  {/* Кнопка Быстрое добавление в корзину */}
                   <button 
                     onClick={(e) => addToCart(p, 'M', e)}
                     className={`absolute bottom-3 right-3 bg-black text-white w-9 h-9 rounded-full flex items-center justify-center text-lg font-bold shadow-md transition-transform active:scale-75 ${
@@ -255,15 +256,6 @@ export default function App() {
               </div>
             ))}
           </div>
-
-          {/* Плавающая кнопка избранного со счетчиком */}
-          <button 
-            onClick={() => { triggerHaptic('medium'); setShowFavoritesModal(true); }}
-            className="fixed bottom-20 right-4 bg-black text-white rounded-full px-4 py-3 shadow-2xl flex items-center justify-center gap-2 z-30 active:scale-90 transition-transform"
-          >
-            <span className="text-sm">❤️</span>
-            <span className="text-xs font-black">{favorites.length}</span>
-          </button>
         </SwiperSlide>
 
         {/* ЭКРАН 2: КОРЗИНА */}
@@ -317,35 +309,46 @@ export default function App() {
                   ))}
                 </div>
 
+                {/* Поле Заблокированного Telegram Username */}
+                <div>
+                  <p className="text-[9px] font-bold text-gray-400 uppercase mb-1 ml-1">Telegram аккаунт заказчика</p>
+                  <input 
+                    readOnly
+                    disabled
+                    value={user.username || '@telegram_user'} 
+                    className="w-full bg-gray-200 text-gray-500 p-3.5 rounded-2xl text-xs font-bold cursor-not-allowed outline-none select-none" 
+                  />
+                </div>
+
                 <input 
                   placeholder="ФИО получателя" 
-                  className="w-full bg-gray-50 p-3.5 rounded-2xl text-xs font-semibold outline-none" 
+                  className="w-full bg-gray-50 p-3.5 rounded-2xl text-xs font-semibold outline-none border border-transparent focus:border-black" 
                   value={delivery.fullName} 
                   onChange={e => setDelivery({...delivery, fullName: e.target.value})} 
                 />
                 <div className="flex gap-2">
                   <input 
                     placeholder="Город" 
-                    className="w-2/3 bg-gray-50 p-3.5 rounded-2xl text-xs font-semibold outline-none" 
+                    className="w-2/3 bg-gray-50 p-3.5 rounded-2xl text-xs font-semibold outline-none border border-transparent focus:border-black" 
                     value={delivery.city} 
                     onChange={e => setDelivery({...delivery, city: e.target.value})} 
                   />
                   <input 
                     placeholder="Индекс" 
-                    className="w-1/3 bg-gray-50 p-3.5 rounded-2xl text-xs font-semibold outline-none" 
+                    className="w-1/3 bg-gray-50 p-3.5 rounded-2xl text-xs font-semibold outline-none border border-transparent focus:border-black" 
                     value={delivery.postalCode} 
                     onChange={e => setDelivery({...delivery, postalCode: e.target.value})} 
                   />
                 </div>
                 <input 
                   placeholder="Адрес ПВЗ или улицу, дом" 
-                  className="w-full bg-gray-50 p-3.5 rounded-2xl text-xs font-semibold outline-none" 
+                  className="w-full bg-gray-50 p-3.5 rounded-2xl text-xs font-semibold outline-none border border-transparent focus:border-black" 
                   value={delivery.address} 
                   onChange={e => setDelivery({...delivery, address: e.target.value})} 
                 />
                 <input 
                   placeholder="Номер телефона" 
-                  className="w-full bg-gray-50 p-3.5 rounded-2xl text-xs font-semibold outline-none" 
+                  className="w-full bg-gray-50 p-3.5 rounded-2xl text-xs font-semibold outline-none border border-transparent focus:border-black" 
                   value={delivery.phone} 
                   onChange={e => setDelivery({...delivery, phone: e.target.value})} 
                 />
@@ -422,6 +425,17 @@ export default function App() {
           </a>
         </SwiperSlide>
       </Swiper>
+
+      {/* Фиксированная кнопка Избранного аккуратно в правом нижнем углу над меню */}
+      {activeTab === 0 && (
+        <button 
+          onClick={() => { triggerHaptic('medium'); setShowFavoritesModal(true); }}
+          className="fixed bottom-16 right-4 bg-black text-white rounded-full px-4 py-2.5 shadow-xl flex items-center justify-center gap-2 z-30 active:scale-90 transition-transform"
+        >
+          <span className="text-xs">❤️</span>
+          <span className="text-xs font-black">{favorites.length}</span>
+        </button>
+      )}
 
       {/* Модальное окно "Избранное" */}
       {showFavoritesModal && (
@@ -504,8 +518,8 @@ export default function App() {
         </div>
       )}
 
-      {/* Нижнее навигационное меню с исправленной подсветкой активного экрана */}
-      <div className="fixed bottom-0 left-0 right-0 bg-white/90 backdrop-blur-md border-t border-gray-100 flex justify-around py-3 text.10px font-black uppercase tracking-widest max-w-md mx-auto z-40">
+      {/* Нижнее навигационное меню */}
+      <div className="fixed bottom-0 left-0 right-0 bg-white/90 backdrop-blur-md border-t border-gray-100 flex justify-around py-3 text-[10px] font-black uppercase tracking-widest max-w-md mx-auto z-40">
         <button 
           onClick={() => { triggerHaptic('light'); swiper?.slideTo(0); }} 
           className={`transition-colors ${activeTab === 0 ? 'text-black font-extrabold scale-105' : 'text-gray-300'}`}
