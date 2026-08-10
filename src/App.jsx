@@ -30,7 +30,6 @@ export default function App() {
 
   const [useBonuses, setUseBonuses] = useState(0);
 
-  // Кастомный обработчик свайпов с контролем чувствительности
   const touchStartX = useRef(0);
   const touchStartY = useRef(0);
   const touchEndX = useRef(0);
@@ -121,7 +120,6 @@ export default function App() {
     const diffX = touchStartX.current - touchEndX.current;
     const diffY = touchStartY.current - touchEndY.current;
 
-    // Срабатывание только при горизонтальном движении
     if (Math.abs(diffX) > Math.abs(diffY)) {
       if (diffX > 70 && activeTab < 2) {
         swiper?.slideTo(activeTab + 1);
@@ -201,6 +199,13 @@ export default function App() {
     }
   };
 
+  // Получить массив обложки/картинок
+  const getProductImage = (p, index = 0) => {
+    if (p.image_urls && p.image_urls.length > index) return p.image_urls[index];
+    if (p.image_url) return p.image_url;
+    return 'https://via.placeholder.com/300';
+  };
+
   return (
     <div 
       onTouchStart={handleTouchStart}
@@ -217,7 +222,7 @@ export default function App() {
         }}
         className="w-full flex-1"
       >
-        {/* ЭКРАН 1: КАТАЛОГ */}
+        {/* КАТАЛОГ */}
         <SwiperSlide className="p-4 h-full overflow-y-auto">
           <div className="mb-4">
             <h1 className="text-2xl font-black tracking-tighter">ALTA®</h1>
@@ -249,7 +254,7 @@ export default function App() {
               >
                 <div className="bg-gray-100 rounded-3xl h-48 mb-2 relative overflow-hidden flex items-center justify-center">
                   <img 
-                    src={p.image_url || 'https://via.placeholder.com/300'} 
+                    src={getProductImage(p, 0)} 
                     alt={p.name} 
                     className="w-full h-full object-cover" 
                   />
@@ -279,7 +284,7 @@ export default function App() {
           </div>
         </SwiperSlide>
 
-        {/* ЭКРАН 2: КОРЗИНА */}
+        {/* КОРЗИНА */}
         <SwiperSlide className="p-4 h-full overflow-y-auto">
           <div className="flex justify-between items-center mb-6">
             <h1 className="text-2xl font-black italic tracking-wider uppercase">Корзина</h1>
@@ -412,7 +417,7 @@ export default function App() {
           )}
         </SwiperSlide>
 
-        {/* ЭКРАН 3: ПРОФИЛЬ */}
+        {/* ПРОФИЛЬ */}
         <SwiperSlide className="p-4 h-full overflow-y-auto">
           <div className="flex items-center gap-4 mb-6">
             <div className="w-16 h-16 rounded-full bg-black text-white flex items-center justify-center font-black text-2xl uppercase">
@@ -443,7 +448,7 @@ export default function App() {
         </SwiperSlide>
       </Swiper>
 
-      {/* Кнопка Избранного */}
+      {/* Кнопка "Избранное" */}
       {activeTab === 0 && (
         <button 
           onClick={() => { triggerHaptic('medium'); setShowFavoritesModal(true); }}
@@ -477,7 +482,7 @@ export default function App() {
               {favoriteProducts.map(p => (
                 <div key={p.id} className="relative">
                   <div className="bg-gray-100 rounded-3xl h-44 mb-2 relative overflow-hidden">
-                    <img src={p.image_url} alt={p.name} className="w-full h-full object-cover" />
+                    <img src={getProductImage(p, 0)} alt={p.name} className="w-full h-full object-cover" />
                     <button 
                       onClick={(e) => toggleFavorite(p.id, e)}
                       className="absolute top-3 right-3 bg-white p-2 rounded-full text-xs shadow-sm"
@@ -494,15 +499,26 @@ export default function App() {
         </div>
       )}
 
-      {/* Окно карточки товара */}
+      {/* Модальное окно просмотра товара с галереей фото */}
       {selectedProduct && (
         <div className="fixed inset-0 bg-white z-50 p-4 flex flex-col justify-between overflow-y-auto">
           <div>
             <div className="relative w-full h-80 bg-gray-100 rounded-3xl overflow-hidden mb-4">
-              <img src={selectedProduct.image_url} alt={selectedProduct.name} className="w-full h-full object-cover" />
+              {/* Слайдер с фото товара */}
+              <Swiper className="w-full h-full">
+                {(selectedProduct.image_urls && selectedProduct.image_urls.length > 0 
+                  ? selectedProduct.image_urls 
+                  : [selectedProduct.image_url || 'https://via.placeholder.com/300']
+                ).map((imgUrl, i) => (
+                  <SwiperSlide key={i}>
+                    <img src={imgUrl} alt={`${selectedProduct.name} ${i}`} className="w-full h-full object-cover" />
+                  </SwiperSlide>
+                ))}
+              </Swiper>
+
               <button 
                 onClick={() => setSelectedProduct(null)} 
-                className="absolute top-4 right-4 bg-white/80 backdrop-blur-md text-black w-10 h-10 rounded-full font-bold flex items-center justify-center"
+                className="absolute top-4 right-4 z-10 bg-white/80 backdrop-blur-md text-black w-10 h-10 rounded-full font-bold flex items-center justify-center shadow-md"
               >
                 ✕
               </button>
